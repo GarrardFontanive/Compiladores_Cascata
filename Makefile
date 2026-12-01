@@ -2,7 +2,7 @@ JAVAC := javac
 JAVA := java
 SRC := src
 BUILD := build
-MAIN := AutomatoReconhecedor
+MAIN := Main
 SOURCES := $(wildcard $(SRC)/*.java)
 
 .PHONY: all compile run clean

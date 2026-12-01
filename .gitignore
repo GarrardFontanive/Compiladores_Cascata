@@ -1,0 +1,13 @@
+# Arquivos compilados
+*.class
+out/
+build/
+target/
+
+# IntelliJ IDEA
+.idea/
+*.iml
+
+# Configuracoes locais
+.vscode/
+*.log

@@ -21,18 +21,32 @@ public class GeradorAssembly {
     private List<Token> tokens;
     private int pos, contador;
 
+    private final List<String> diagnosticos =
+            new ArrayList<>();
+
+    // ==========================================
+    // GERACAO DO ASSEMBLY
+    // ==========================================
+
     public String gerar(List<Token> entrada) {
 
         for (Token t : entrada) {
+
             if (t.tipo == TipoToken.ERRO) {
+
                 throw new IllegalArgumentException(
-                        "Erro lexico em " + t.linha + ":" + t.coluna
+                        "Erro lexico em "
+                                + t.linha + ":" + t.coluna
+                                + " - " + t.mensagem
                 );
             }
         }
 
         tokens = entrada;
-        pos = contador = 0;
+
+        pos = 0;
+        contador = 0;
+        diagnosticos.clear();
 
         dados.setLength(0);
         texto.setLength(0);
@@ -42,7 +56,14 @@ public class GeradorAssembly {
         escopos.push(new HashMap<>());
 
         while (atual().tipo != TipoToken.FIM_ARQUIVO) {
-            comando();
+            comandoSeguro(false);
+        }
+
+        if (!diagnosticos.isEmpty()) {
+
+            throw new IllegalArgumentException(
+                    String.join("\n", diagnosticos)
+            );
         }
 
         return ".intel_syntax noprefix\n"
@@ -66,6 +87,10 @@ public class GeradorAssembly {
                 + "    ret\n"
                 + ".section .note.GNU-stack,\"\",@progbits\n";
     }
+
+    // ==========================================
+    // METODOS AUXILIARES
+    // ==========================================
 
     private Token atual() {
         return tokens.get(pos);
@@ -93,13 +118,18 @@ public class GeradorAssembly {
     private void exigir(String s) {
 
         if (!aceitar(s)) {
-            throw erro("Esperado '" + s + "'");
+
+            throw erro(
+                    "Erro sintatico: esperado '" + s + "'"
+            );
         }
     }
 
     private IllegalArgumentException erro(String msg) {
+        return erro(atual(), msg);
+    }
 
-        Token t = atual();
+    private IllegalArgumentException erro(Token t, String msg) {
 
         return new IllegalArgumentException(
                 t.linha + ":" + t.coluna
@@ -109,7 +139,10 @@ public class GeradorAssembly {
     }
 
     private void emitir(String s) {
-        texto.append("    ").append(s).append('\n');
+
+        texto.append("    ")
+                .append(s)
+                .append('\n');
     }
 
     private String novo(String prefixo) {
@@ -120,16 +153,21 @@ public class GeradorAssembly {
         texto.append(s).append(":\n");
     }
 
-    private String nome() {
+    private Token nome() {
 
         if (atual().tipo != TipoToken.IDENTIFICADOR) {
-            throw erro("Esperado identificador");
+
+            throw erro(
+                    "Erro sintatico: esperado identificador"
+            );
         }
 
-        return tokens.get(pos++).valor;
+        return tokens.get(pos++);
     }
 
-    private Variavel buscar(String n) {
+    private Variavel buscar(Token identificador) {
+
+        String n = identificador.valor;
 
         for (var escopo : escopos) {
 
@@ -138,7 +176,10 @@ public class GeradorAssembly {
             }
         }
 
-        throw erro("Variavel nao declarada: " + n);
+        throw erro(
+                identificador,
+                "Erro semantico: variavel nao declarada: " + n
+        );
     }
 
     private void gravar(Variavel v) {
@@ -149,22 +190,194 @@ public class GeradorAssembly {
         );
     }
 
-    // Reconhecimento das instrucoes
+    // ==========================================
+    // RECONHECIMENTO DOS COMANDOS
+    // ==========================================
+
+
+    // ==========================================
+    // RECUPERACAO DE ERROS
+    // ==========================================
+
+    private void comandoSeguro(boolean emBloco) {
+
+        int inicio = pos;
+        int profundidade = escopos.size();
+
+        try {
+
+            comando();
+
+        } catch (IllegalArgumentException e) {
+
+            diagnosticos.add(e.getMessage());
+
+            while (escopos.size() > profundidade) {
+                escopos.pop();
+            }
+
+            sincronizar(inicio, emBloco);
+        }
+    }
+
+    private boolean inicioDeComando(int i) {
+
+        Token t = tokens.get(i);
+
+        if (t.tipo == TipoToken.PALAVRA_RESERVADA) {
+
+            return Set.of(
+                    "int", "double", "String", "boolean",
+                    "const", "print", "input",
+                    "if", "while", "for", "do"
+            ).contains(t.valor);
+        }
+
+        return t.tipo == TipoToken.IDENTIFICADOR
+                && i + 1 < tokens.size()
+                && tokens.get(i + 1).valor.equals("=");
+    }
+
+    private void sincronizar(int inicio, boolean emBloco) {
+
+        String primeiro = tokens.get(inicio).valor;
+
+        boolean estrutura = Set.of(
+                "if", "while", "for", "do", "{"
+        ).contains(primeiro);
+
+        // Recupera instrucoes apos um ponto e virgula ausente.
+        if (!estrutura
+                && pos > inicio
+                && atual().linha > tokens.get(inicio).linha
+                && inicioDeComando(pos)) {
+
+            return;
+        }
+
+        int chaves = 0;
+        int parenteses = 0;
+
+        for (int i = inicio; i < tokens.size(); i++) {
+
+            Token t = tokens.get(i);
+
+            if (t.tipo == TipoToken.FIM_ARQUIVO) {
+
+                pos = i;
+                return;
+            }
+
+            if (t.tipo != TipoToken.DELIMITADOR) {
+                continue;
+            }
+
+            switch (t.valor) {
+
+                case "(" -> parenteses++;
+
+                case ")" -> parenteses--;
+
+                case "{" -> chaves++;
+
+                case "}" -> {
+
+                    if (chaves == 0) {
+
+                        pos = Math.max(
+                                pos,
+                                emBloco ? i : i + 1
+                        );
+
+                        return;
+                    }
+
+                    chaves--;
+
+                    if (chaves == 0) {
+
+                        // Preserva a associacao IF / ELSE.
+                        if (i + 1 < tokens.size()
+                                && tokens.get(i + 1)
+                                         .valor.equals("else")) {
+
+                            continue;
+                        }
+
+                        pos = Math.max(pos, i + 1);
+                        return;
+                    }
+                }
+
+                case ";" -> {
+
+                    if (chaves == 0
+                            && (!estrutura || parenteses <= 0)) {
+
+                        pos = Math.max(pos, i + 1);
+                        return;
+                    }
+                }
+            }
+        }
+
+        pos = tokens.size() - 1;
+    }
+
     private void comando() {
 
-        // Declaracao de variaveis e constantes
+        // Verificacao de tipos ainda nao suportados
+
+        Token tipoDeclarado = atual();
+
+        if (eh("const") && pos + 1 < tokens.size()) {
+            tipoDeclarado = tokens.get(pos + 1);
+        }
+
+        if (tipoDeclarado.tipo == TipoToken.PALAVRA_RESERVADA
+                && Set.of("double", "String", "boolean")
+                .contains(tipoDeclarado.valor)) {
+
+            throw erro(
+                    tipoDeclarado,
+                    "Tipo '" + tipoDeclarado.valor
+                            + "' reconhecido pela linguagem, "
+                            + "mas ainda nao implementado "
+                            + "no gerador Assembly. "
+                            + "Tipo atualmente suportado: int"
+            );
+        }
+
+        // ======================================
+        // DECLARACAO DE VARIAVEIS E CONSTANTES
+        // ======================================
+
         if (eh("const") || eh("int")) {
 
             boolean constante = aceitar("const");
 
             exigir("int");
 
-            String n = nome();
+            if (eh("[")) {
+
+                throw erro(
+                        "Vetores e matrizes ainda nao "
+                                + "suportados pelo gerador Assembly"
+                );
+            }
+
+            Token identificador = nome();
+
+            String n = identificador.valor;
 
             var mapa = escopos.peek();
 
             if (mapa.containsKey(n)) {
-                throw erro("Declaracao duplicada: " + n);
+
+                throw erro(
+                        identificador,
+                        "Erro semantico: declaracao duplicada: " + n
+                );
             }
 
             Variavel v = new Variavel(
@@ -183,7 +396,12 @@ public class GeradorAssembly {
             } else {
 
                 if (constante) {
-                    throw erro("Constante precisa de valor");
+
+                    throw erro(
+                            identificador,
+                            "Erro semantico: constante "
+                                    + "precisa de valor inicial"
+                    );
                 }
 
                 emitir("xor eax, eax");
@@ -195,7 +413,10 @@ public class GeradorAssembly {
 
             mapa.put(n, v);
 
-            // Comando PRINT
+            // ======================================
+            // COMANDO PRINT
+            // ======================================
+
         } else if (aceitar("print")) {
 
             exigir("(");
@@ -229,18 +450,28 @@ public class GeradorAssembly {
             emitir("mov edi, 10");
             emitir("call putchar@PLT");
 
-            // Comando INPUT
+            // ======================================
+            // COMANDO INPUT
+            // ======================================
+
         } else if (aceitar("input")) {
 
             exigir("(");
 
-            Variavel v = buscar(nome());
+            Token identificador = nome();
+
+            Variavel v = buscar(identificador);
 
             exigir(")");
             exigir(";");
 
             if (v.constante) {
-                throw erro("Input em constante");
+
+                throw erro(
+                        identificador,
+                        "Erro semantico: nao e permitido "
+                                + "alterar uma constante com input"
+                );
             }
 
             emitir(
@@ -252,14 +483,19 @@ public class GeradorAssembly {
             emitir("xor eax, eax");
             emitir("call scanf@PLT");
 
-            // Estrutura IF / ELSE
+            // ======================================
+            // ESTRUTURA IF / ELSE
+            // ======================================
+
         } else if (aceitar("if")) {
 
             String senao = novo(".Lelse_");
             String fim = novo(".Lfim_");
 
             exigir("(");
+
             condicao();
+
             exigir(")");
 
             emitir("test eax, eax");
@@ -277,7 +513,10 @@ public class GeradorAssembly {
 
             marcar(fim);
 
-            // Estrutura WHILE
+            // ======================================
+            // ESTRUTURA WHILE
+            // ======================================
+
         } else if (aceitar("while")) {
 
             String inicio = novo(".Lwhile_");
@@ -286,7 +525,9 @@ public class GeradorAssembly {
             marcar(inicio);
 
             exigir("(");
+
             condicao();
+
             exigir(")");
 
             emitir("test eax, eax");
@@ -298,18 +539,31 @@ public class GeradorAssembly {
 
             marcar(fim);
 
-            // Bloco independente
+            // ======================================
+            // BLOCOS INDEPENDENTES
+            // ======================================
+
         } else if (eh("{")) {
 
             bloco();
 
-            // Atribuicao
+            // ======================================
+            // ATRIBUICAO DE VARIAVEIS
+            // ======================================
+
         } else if (atual().tipo == TipoToken.IDENTIFICADOR) {
 
-            Variavel v = buscar(nome());
+            Token identificador = nome();
+
+            Variavel v = buscar(identificador);
 
             if (v.constante) {
-                throw erro("Atribuicao em constante");
+
+                throw erro(
+                        identificador,
+                        "Erro semantico: nao e permitido "
+                                + "alterar uma constante"
+                );
             }
 
             exigir("=");
@@ -320,15 +574,31 @@ public class GeradorAssembly {
 
             gravar(v);
 
+            // ======================================
+            // INSTRUCOES AINDA NAO SUPORTADAS
+            // ======================================
+
+        } else if (eh("for") || eh("do")) {
+
+            throw erro(
+                    "Estrutura '" + atual().valor
+                            + "' ainda nao suportada "
+                            + "pelo gerador Assembly"
+            );
+
         } else {
 
             throw erro(
-                    "Instrucao nao suportada ou invalida"
+                    "Erro sintatico: instrucao invalida "
+                            + "ou nao reconhecida"
             );
         }
     }
 
-    // Controle de escopos
+    // ==========================================
+    // CONTROLE DOS ESCOPOS
+    // ==========================================
+
     private void bloco() {
 
         exigir("{");
@@ -338,10 +608,14 @@ public class GeradorAssembly {
         while (!eh("}")) {
 
             if (atual().tipo == TipoToken.FIM_ARQUIVO) {
-                throw erro("Bloco nao fechado");
+
+                throw erro(
+                        "Erro sintatico: bloco nao fechado. "
+                                + "Esperado '}'"
+                );
             }
 
-            comando();
+            comandoSeguro(true);
         }
 
         exigir("}");
@@ -349,7 +623,10 @@ public class GeradorAssembly {
         escopos.pop();
     }
 
-    // Expressoes relacionais
+    // ==========================================
+    // EXPRESSOES RELACIONAIS
+    // ==========================================
+
     private void condicao() {
 
         expressao();
@@ -378,15 +655,28 @@ public class GeradorAssembly {
 
             emitir("mov ecx, eax");
             emitir("pop rax");
+
             emitir("cmp eax, ecx");
 
             emitir(instrucao + " al");
 
             emitir("movzx eax, al");
         }
+
+        if (eh("&&") || eh("||")) {
+
+            throw erro(
+                    "Operador logico '" + atual().valor
+                            + "' ainda nao suportado "
+                            + "pelo gerador Assembly"
+            );
+        }
     }
 
-    // Soma e subtracao
+    // ==========================================
+    // EXPRESSOES: SOMA E SUBTRACAO
+    // ==========================================
+
     private void expressao() {
 
         termo();
@@ -409,7 +699,10 @@ public class GeradorAssembly {
         }
     }
 
-    // Multiplicacao e divisao
+    // ==========================================
+    // TERMOS: MULTIPLICACAO E DIVISAO
+    // ==========================================
+
     private void termo() {
 
         fator();
@@ -437,8 +730,31 @@ public class GeradorAssembly {
         }
     }
 
-    // Numeros, variaveis e parenteses
+    // ==========================================
+    // FATORES E VALIDACAO DE TIPOS
+    // ==========================================
+
     private void fator() {
+
+        String tipoRecebido = switch (atual().tipo) {
+
+            case NUMERO_REAL -> "double";
+            case LITERAL -> "String";
+            case BOOLEANO -> "boolean";
+
+            default -> null;
+        };
+
+        if (tipoRecebido != null) {
+
+            throw erro(
+                    "Erro semantico: incompatibilidade de tipos. "
+                            + "Esperado int, recebido "
+                            + tipoRecebido
+            );
+        }
+
+        // Numero negativo
 
         if (aceitar("-")) {
 
@@ -446,11 +762,15 @@ public class GeradorAssembly {
 
             emitir("neg eax");
 
+            // Expressao entre parenteses
+
         } else if (aceitar("(")) {
 
             expressao();
 
             exigir(")");
+
+            // Numero inteiro
 
         } else if (atual().tipo == TipoToken.NUMERO_INTEIRO) {
 
@@ -462,12 +782,17 @@ public class GeradorAssembly {
 
             } catch (NumberFormatException e) {
 
-                throw erro("Inteiro fora do intervalo de 32 bits");
+                throw erro(
+                        "Erro semantico: numero inteiro "
+                                + "fora do intervalo de 32 bits"
+                );
             }
 
             pos++;
 
             emitir("mov eax, " + n);
+
+            // Variavel
 
         } else if (atual().tipo == TipoToken.IDENTIFICADOR) {
 
@@ -480,11 +805,16 @@ public class GeradorAssembly {
 
         } else {
 
-            throw erro("Esperada expressao inteira");
+            throw erro(
+                    "Erro sintatico: esperada expressao inteira"
+            );
         }
     }
 
-    // Geracao de literais de texto
+    // ==========================================
+    // GERACAO DE LITERAIS DE TEXTO
+    // ==========================================
+
     private void imprimirTexto(String literal) {
 
         String n = novo("str_");
@@ -498,7 +828,10 @@ public class GeradorAssembly {
             if (c == '\\') {
 
                 if (++i >= literal.length() - 1) {
-                    throw erro("Escape incompleto");
+
+                    throw erro(
+                            "Sequencia de escape incompleta"
+                    );
                 }
 
                 c = switch (literal.charAt(i)) {
@@ -509,8 +842,9 @@ public class GeradorAssembly {
                     case '"' -> '"';
                     case '\\' -> '\\';
 
-                    default ->
-                            throw erro("Escape nao suportado");
+                    default -> throw erro(
+                            "Sequencia de escape nao suportada"
+                    );
                 };
             }
 

@@ -31,6 +31,8 @@ public class Main {
 
         ultimosTokens = automato.analisar(codigo);
 
+        System.out.println("\n[1/3] ANALISE LEXICA");
+
         System.out.println(
                 "LIN:COL | TIPO                  | LEXEMA"
         );
@@ -45,8 +47,36 @@ public class Main {
 
         System.out.println("Erros lexicos: " + erros);
 
-        if (tabelas) {
-            mostrarTabelas();
+        if (erros > 0) {
+
+            System.out.println(
+                    "\nCompilacao cancelada: erros lexicos."
+            );
+
+            return;
+        }
+
+        System.out.println(
+                "\n[2/3] ANALISE SINTATICA E SEMANTICA"
+        );
+
+        boolean sucesso = gerarAssembly(false);
+
+        if (sucesso) {
+
+            System.out.println(
+                    "\n[3/3] GERACAO DE ASSEMBLY CONCLUIDA"
+            );
+
+            if (tabelas) {
+                mostrarTabelas();
+            }
+
+        } else {
+
+            System.out.println(
+                    "\n[3/3] GERACAO DE ASSEMBLY CANCELADA"
+            );
         }
     }
 
@@ -174,8 +204,18 @@ public class Main {
 
         } catch (IllegalArgumentException e) {
 
+            String[] erros = e.getMessage().split("\\R");
+
+            System.out.println("\nERROS DE COMPILACAO");
+
+            for (String erro : erros) {
+
+                mostrarDiagnostico(erro);
+            }
+
             System.out.println(
-                    "ERRO DE COMPILACAO: " + e.getMessage()
+                    "\n" + erros.length
+                            + " erro(s) encontrado(s)."
             );
 
             System.out.println(
@@ -197,6 +237,46 @@ public class Main {
     // ==========================================
     // MONTAGEM E LIGACAO COM GCC
     // ==========================================
+
+
+    // ==========================================
+    // DIAGNOSTICOS COM LINHA E COLUNA
+    // ==========================================
+
+    private static void mostrarDiagnostico(String erro) {
+
+        System.out.println("\nERRO: " + erro);
+
+        var padrao = java.util.regex.Pattern.compile(
+                "^(\\d+):(\\d+) - (.*)$"
+        );
+
+        var resultado = padrao.matcher(erro);
+
+        if (resultado.matches()) {
+
+            int linha = Integer.parseInt(
+                    resultado.group(1)
+            );
+
+            int coluna = Integer.parseInt(
+                    resultado.group(2)
+            );
+
+            String[] linhas = ultimaEntrada.split("\\R", -1);
+
+            if (linha > 0 && linha <= linhas.length) {
+
+                System.out.println("  " + linhas[linha - 1]);
+
+                System.out.println(
+                        "  " + " ".repeat(
+                                Math.max(0, coluna - 1)
+                        ) + "^"
+                );
+            }
+        }
+    }
 
     private static boolean compilar() {
 

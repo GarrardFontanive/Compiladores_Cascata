@@ -1,8 +1,9 @@
+
 JAVAC := javac
 JAVA := java
 SRC := src
 BUILD := build
-MAIN := Main
+MAIN := src.Main
 SOURCES := $(wildcard $(SRC)/*.java)
 
 .PHONY: all compile run clean
@@ -14,7 +15,7 @@ compile:
 	$(JAVAC) -encoding UTF-8 -d $(BUILD) $(SOURCES)
 
 run: compile
-	$(JAVA) -cp $(BUILD) $(MAIN)
+	$(JAVA) -cp $(BUILD) $(MAIN) $(ARGS)
 
 clean:
 	rm -rf $(BUILD)

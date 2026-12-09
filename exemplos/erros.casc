@@ -1,0 +1,51 @@
+
+// TESTES DE ERROS LEXICOS
+
+// 01 - Declaracao valida
+int inteiro = 10;
+
+// 02 - Identificador iniciado por numero
+int 1nteiro = 10;
+
+// 03 - Identificador iniciado por varios numeros
+int 12sobre10 = 20;
+
+// 04 - Identificador malformado com sublinhado
+int 2_contador = 30;
+
+// 05 - Identificador valido com numero no final
+int inteiro1 = 40;
+
+// 06 - Numero real valido
+double pi = 3.1415;
+
+// 07 - Numero com varios pontos decimais
+double valor = 3.14.15;
+
+// 08 - Numero contendo letras
+double taxa = 12.5abc;
+
+// 09 - Numero decimal incompleto
+double media = 10.;
+
+// 10 - Caractere desconhecido
+int resultado = @;
+
+// 11 - Operador invalido
+int calculo = 10 $ 5;
+
+// 12 - Literal nao fechado
+String texto = "Hello World;
+
+// 13 - Operadores validos
+if (inteiro != inteiro1)
+{
+    print("Valores diferentes");
+}
+
+// 14 - Declaracao valida apos os erros
+boolean finalizado = true;
+int recuperacao = 100;
+
+// 15 - Comentario de bloco nao fechado
+/* Este comentario nao foi encerrado

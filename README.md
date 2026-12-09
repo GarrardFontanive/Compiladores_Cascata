@@ -1,5 +1,5 @@
 
-# Cascata — Analisador Léxico
+# Axiom — Analisador Léxico
 
 ![Java](https://img.shields.io/badge/Java-27-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black)
@@ -8,7 +8,7 @@
 
 ## Sobre o projeto
 
-O projeto Cascata consiste no desenvolvimento de um 
+O projeto Axiom consiste no desenvolvimento de um 
 analisador léxico para uma linguagem de programação, 
 como atividade acadêmica da disciplina de Compiladores 
 do curso de Bacharelado em Ciência da Computação do 
@@ -130,7 +130,7 @@ As categorias contempladas incluem:
 | Fim de arquivo | EOF |
 
 As categorias e os exemplos serão revisados conforme 
-a especificação definitiva da linguagem Cascata.
+a especificação definitiva da linguagem Axiom.
 
 ## Instalação e execução
 
@@ -291,7 +291,7 @@ simultâneo de todas as categorias de tokens.
 - [ ] Revisão dos operadores compostos.
 - [ ] Revisão dos delimitadores.
 - [ ] Reconhecimento de comentários.
-- [ ] Adequação à gramática da linguagem Cascata.
+- [ ] Adequação à gramática da linguagem Axiom.
 - [ ] Identificação de linha e coluna.
 - [ ] Padronização dos erros léxicos.
 

@@ -14,6 +14,16 @@ public class Main {
 
     private static List<Token> ultimosTokens = List.of();
 
+    private static final Path ASSEMBLY =
+            Path.of("saida.s").toAbsolutePath();
+
+    private static final Path EXECUTAVEL =
+            Path.of("programa").toAbsolutePath();
+
+    // ==========================================
+    // ANALISE LEXICA
+    // ==========================================
+
     private static void analisar(
             String codigo, boolean tabelas) {
 
@@ -40,19 +50,26 @@ public class Main {
         }
     }
 
+    // ==========================================
+    // GERACAO DAS TABELAS
+    // ==========================================
+
     private static void mostrarTabelas() {
 
         if (ultimosTokens.isEmpty()) {
 
-            System.out.println("Analise um codigo primeiro.");
+            System.out.println(
+                    "Analise um codigo primeiro."
+            );
+
             return;
         }
 
-        if (ultimosTokens.stream()
-                .anyMatch(t -> t.tipo == TipoToken.ERRO)) {
+        if (possuiErrosLexicos()) {
 
             System.out.println(
-                    "Corrija os erros lexicos antes de gerar as tabelas."
+                    "Corrija os erros lexicos antes "
+                            + "de gerar as tabelas."
             );
 
             return;
@@ -66,6 +83,16 @@ public class Main {
                 )
         );
     }
+
+    private static boolean possuiErrosLexicos() {
+
+        return ultimosTokens.stream()
+                .anyMatch(t -> t.tipo == TipoToken.ERRO);
+    }
+
+    // ==========================================
+    // LEITURA DE ARQUIVOS
+    // ==========================================
 
     private static void arquivo(String caminho) {
 
@@ -88,8 +115,11 @@ public class Main {
         }
     }
 
-    // NOVO: Geracao de Assembly
-    private static void gerarAssembly() {
+    // ==========================================
+    // GERACAO DE ASSEMBLY
+    // ==========================================
+
+    private static boolean gerarAssembly(boolean exibir) {
 
         if (ultimosTokens.isEmpty()) {
 
@@ -97,17 +127,16 @@ public class Main {
                     "Analise um codigo primeiro."
             );
 
-            return;
+            return false;
         }
 
-        if (ultimosTokens.stream()
-                .anyMatch(t -> t.tipo == TipoToken.ERRO)) {
+        if (possuiErrosLexicos()) {
 
             System.out.println(
                     "Geracao cancelada: existem erros lexicos."
             );
 
-            return;
+            return false;
         }
 
         try {
@@ -115,30 +144,33 @@ public class Main {
             GeradorAssembly gerador =
                     new GeradorAssembly();
 
-            String assembly = gerador.gerar(ultimosTokens);
+            String assembly =
+                    gerador.gerar(ultimosTokens);
 
-            Path destino = Path.of("saida.s");
+            Files.writeString(ASSEMBLY, assembly);
 
-            Files.writeString(destino, assembly);
+            if (exibir) {
 
-            System.out.println("\n===== ASSEMBLY GERADO =====");
+                System.out.println(
+                        "\n===== ASSEMBLY GERADO ====="
+                );
 
-            System.out.println(assembly);
+                System.out.println(assembly);
 
-            System.out.println("===========================");
+                System.out.println(
+                        "==========================="
+                );
+            }
 
             System.out.println(
-                    "Arquivo salvo em: "
-                            + destino.toAbsolutePath()
+                    "Assembly gerado com sucesso!"
             );
 
             System.out.println(
-                    "Para compilar: gcc saida.s -o programa"
+                    "Arquivo: " + ASSEMBLY
             );
 
-            System.out.println(
-                    "Para executar: ./programa"
-            );
+            return true;
 
         } catch (IllegalArgumentException e) {
 
@@ -146,43 +178,205 @@ public class Main {
                     "ERRO DE COMPILACAO: " + e.getMessage()
             );
 
-            System.out.println("Nenhum novo Assembly gerado.");
+            System.out.println(
+                    "Nenhum novo Assembly gerado."
+            );
+
+            return false;
 
         } catch (IOException e) {
 
             System.out.println(
                     "Erro ao salvar Assembly: " + e.getMessage()
             );
+
+            return false;
         }
     }
+
+    // ==========================================
+    // MONTAGEM E LIGACAO COM GCC
+    // ==========================================
+
+    private static boolean compilar() {
+
+        System.out.println("\n[COMPILADOR] Gerando Assembly...");
+
+        if (!gerarAssembly(false)) {
+            return false;
+        }
+
+        System.out.println(
+                "[COMPILADOR] Montando e ligando com GCC..."
+        );
+
+        try {
+
+            ProcessBuilder processo =
+                    new ProcessBuilder(
+                            "gcc",
+                            ASSEMBLY.toString(),
+                            "-o",
+                            EXECUTAVEL.toString()
+                    );
+
+            processo.inheritIO();
+
+            Process gcc = processo.start();
+
+            int resultado = gcc.waitFor();
+
+            if (resultado != 0) {
+
+                System.out.println(
+                        "Falha na montagem ou ligacao."
+                );
+
+                return false;
+            }
+
+            System.out.println(
+                    "[COMPILADOR] Executavel gerado com sucesso!"
+            );
+
+            return true;
+
+        } catch (IOException e) {
+
+            System.out.println(
+                    "Erro ao chamar GCC: " + e.getMessage()
+            );
+
+            return false;
+
+        } catch (InterruptedException e) {
+
+            Thread.currentThread().interrupt();
+
+            return false;
+        }
+    }
+
+    // ==========================================
+    // EXECUCAO DO PROGRAMA NATIVO
+    // ==========================================
+
+    private static void executar() {
+
+        if (!compilar()) {
+
+            System.out.println(
+                    "Execucao cancelada devido a erros."
+            );
+
+            return;
+        }
+
+        System.out.println(
+                "\n=========================================="
+        );
+
+        System.out.println(
+                "          EXECUCAO DO PROGRAMA"
+        );
+
+        System.out.println(
+                "==========================================\n"
+        );
+
+        try {
+
+            System.out.flush();
+
+            ProcessBuilder processo =
+                    new ProcessBuilder(
+                            EXECUTAVEL.toString()
+                    );
+
+            // Compartilha entrada e saida com o console
+            processo.inheritIO();
+
+            Process programa = processo.start();
+
+            int resultado = programa.waitFor();
+
+            System.out.println(
+                    "\n=========================================="
+            );
+
+            System.out.println(
+                    "Programa encerrado."
+            );
+
+            System.out.println(
+                    "Codigo de saida: " + resultado
+            );
+
+            System.out.println(
+                    "=========================================="
+            );
+
+        } catch (IOException e) {
+
+            System.out.println(
+                    "Erro ao executar: " + e.getMessage()
+            );
+
+        } catch (InterruptedException e) {
+
+            Thread.currentThread().interrupt();
+
+            System.out.println("Execucao interrompida.");
+        }
+    }
+
+    // ==========================================
+    // MENU DE AJUDA
+    // ==========================================
 
     private static void ajuda() {
 
         System.out.println("""
-                
-                ==========================================
-                   CASCATA - COMPILADOR EXPERIMENTAL
-                ==========================================
-                
-                Digite codigo diretamente ou utilize:
-                
-                :bloco             Codigo com varias linhas
-                :fim               Finaliza um bloco
-                :arquivo caminho   Le um arquivo de codigo
-                :tabelas           Exibe as tres tabelas
-                :asm               Gera Assembly x86-64
-                :ajuda             Exibe os comandos
-                sair               Encerra o compilador
-                
-                ==========================================
+
+                ================================================
+                           A X I O M   C O M P I L E R
+
+                             From source to machine.
+
+                        Version 0.1.0 | Java | x86-64
+                ================================================
+
+                  CODIGO-FONTE
+                  :bloco             Inserir programa
+                  :fim               Finalizar entrada
+                  :arquivo caminho   Carregar arquivo .ax
+
+                  ANALISE
+                  :tabelas           Exibir tabelas
+
+                  COMPILACAO
+                  :asm               Gerar Assembly x86-64
+                  :compilar          Gerar executavel nativo
+                  :executar          Compilar e executar
+
+                  SISTEMA
+                  :ajuda             Exibir comandos
+                  sair               Encerrar Axiom
+
+                ================================================
                 """);
     }
+
+    // ==========================================
+    // PROGRAMA PRINCIPAL
+    // ==========================================
 
     public static void main(String[] args) {
 
         if (args.length > 0) {
 
             arquivo(args[0]);
+
             return;
         }
 
@@ -192,7 +386,7 @@ public class Main {
 
             while (true) {
 
-                System.out.print("\nCascata > ");
+                System.out.print("\naxiom > ");
 
                 if (!scanner.hasNextLine()) {
                     break;
@@ -216,7 +410,15 @@ public class Main {
 
                 } else if (cmd.equals(":asm")) {
 
-                    gerarAssembly();
+                    gerarAssembly(true);
+
+                } else if (cmd.equals(":compilar")) {
+
+                    compilar();
+
+                } else if (cmd.equals(":executar")) {
+
+                    executar();
 
                 } else if (cmd.equals(":ajuda")) {
 
@@ -229,10 +431,12 @@ public class Main {
                 } else if (cmd.equals(":bloco")) {
 
                     System.out.println(
-                            "Cole o programa. Digite :fim para analisar."
+                            "Cole o programa. "
+                                    + "Digite :fim para analisar."
                     );
 
-                    StringBuilder bloco = new StringBuilder();
+                    StringBuilder bloco =
+                            new StringBuilder();
 
                     while (scanner.hasNextLine()) {
 

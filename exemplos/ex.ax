@@ -1,0 +1,24 @@
+const int MEDIA_MINIMA = 6;
+
+int nota1;
+int nota1;
+String media;
+
+print("Digite a primeira nota:");
+input(nota1);
+
+print("Digite a segunda nota:");
+input(nota2);
+
+media = (nota1 + nota2) / 2;
+
+print("Media final: ", media);
+
+if (media >= MEDIA_MINIMA)
+{
+    print("Aluno aprovado!");
+}
+else
+{
+    print("Aluno reprovado!");
+}

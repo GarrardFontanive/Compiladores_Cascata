@@ -1,9 +1,6 @@
 
 // TESTES DE ERROS LEXICOS
 
-// 01 - Declaracao valida
-int inteiro = 10;
-
 // 02 - Identificador iniciado por numero
 int 1nteiro = 10;
 

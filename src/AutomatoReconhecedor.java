@@ -1,229 +1,288 @@
+
 package src;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 public class AutomatoReconhecedor {
 
-    private static final Set<String> PALAVRAS_RESERVADAS = Set.of(
-            "if", "else", "while", "class", "void",
-            "return", "int", "float", "procedure"
+    private static final Set<String> RESERVADAS = Set.of(
+            "int", "double", "String", "boolean", "const",
+            "if", "else", "while", "for", "do",
+            "input", "print"
     );
 
-    private static final Set<Character> OPERADORES_SIMPLES = Set.of(
-            '+', '-', '/', '*', '^', '<', '>', '='
-    );
+    private String fonte;
+    private int pos, linha, coluna;
+    private List<Token> tokens;
+
+    private char atual() {
+        return fonte.charAt(pos);
+    }
+
+    private boolean fim() {
+        return pos >= fonte.length();
+    }
+
+    private boolean comeca(String s) {
+        return fonte.startsWith(s, pos);
+    }
+
+    private boolean letra(char c) {
+        return c >= 'a' && c <= 'z'
+                || c >= 'A' && c <= 'Z'
+                || c == '_';
+    }
+
+    private boolean digito(char c) {
+        return c >= '0' && c <= '9';
+    }
+
+    private void avancar() {
+
+        if (atual() == '\n') {
+            linha++;
+            coluna = 1;
+        } else {
+            coluna++;
+        }
+
+        pos++;
+    }
+
+    private void emitir(TipoToken tipo, int inicio,
+                        int l, int c, String erro) {
+
+        tokens.add(new Token(
+                tipo,
+                fonte.substring(inicio, pos),
+                l,
+                c,
+                erro
+        ));
+    }
 
     public List<Token> analisar(String texto) {
 
-        List<Token> tokens = new ArrayList<>();
+        fonte = texto.replace("\r\n", "\n")
+                .replace('\r', '\n');
 
-        int posicao = 0;
-        int tamanho = texto.length();
+        pos = 0;
+        linha = 1;
+        coluna = 1;
 
-        while (posicao < tamanho) {
+        tokens = new ArrayList<>();
 
-            char atual = texto.charAt(posicao);
+        while (!fim()) {
 
-            // Ignorar espaços em branco
-            if (Character.isWhitespace(atual)) {
-                posicao++;
+            char ch = atual();
+
+            // Espacos em branco
+            if (Character.isWhitespace(ch)) {
+                avancar();
                 continue;
             }
 
-            // Reconhecimento de números inteiros e reais
-            if (Character.isDigit(atual)) {
+            int inicio = pos;
+            int l = linha;
+            int c = coluna;
 
-                StringBuilder numero = new StringBuilder();
-                boolean ehReal = false;
+            TipoToken tipo;
+            String erro = "";
 
-                while (posicao < tamanho &&
-                        (Character.isDigit(texto.charAt(posicao))
-                                || texto.charAt(posicao) == '.')) {
+            // Comentario de uma linha
+            if (comeca("//")) {
 
-                    if (texto.charAt(posicao) == '.') {
+                while (!fim() && atual() != '\n') {
+                    avancar();
+                }
 
-                        if (ehReal) {
+                continue;
+
+                // Comentario de bloco
+            } else if (comeca("/*")) {
+
+                avancar();
+                avancar();
+
+                while (!fim() && !comeca("*/")) {
+                    avancar();
+                }
+
+                if (fim()) {
+                    emitir(
+                            TipoToken.ERRO,
+                            inicio, l, c,
+                            "Comentario nao fechado"
+                    );
+                } else {
+                    avancar();
+                    avancar();
+                }
+
+                continue;
+
+                // Identificadores e palavras reservadas
+            } else if (letra(ch)) {
+
+                while (!fim() &&
+                        (letra(atual()) || digito(atual()))) {
+
+                    avancar();
+                }
+
+                String palavra = fonte.substring(inicio, pos);
+
+                if (RESERVADAS.contains(palavra)) {
+                    tipo = TipoToken.PALAVRA_RESERVADA;
+
+                } else if (palavra.equals("true")
+                        || palavra.equals("false")) {
+
+                    tipo = TipoToken.BOOLEANO;
+
+                } else {
+                    tipo = TipoToken.IDENTIFICADOR;
+                }
+
+                // Numeros e identificadores malformados
+            } else if (digito(ch) || ch == '.') {
+
+                int pontos = 0;
+                boolean temLetra = false;
+
+                while (!fim() &&
+                        (digito(atual())
+                                || letra(atual())
+                                || atual() == '.')) {
+
+                    if (atual() == '.') {
+                        pontos++;
+                    }
+
+                    if (letra(atual())) {
+                        temLetra = true;
+                    }
+
+                    avancar();
+                }
+
+                if (pontos == 0 && temLetra) {
+
+                    tipo = TipoToken.ERRO;
+                    erro = "Identificador malformado";
+
+                } else if (temLetra
+                        || pontos > 1
+                        || ch == '.'
+                        || fonte.charAt(pos - 1) == '.') {
+
+                    tipo = TipoToken.ERRO;
+                    erro = "Numero malformado";
+
+                } else {
+
+                    tipo = pontos == 0
+                            ? TipoToken.NUMERO_INTEIRO
+                            : TipoToken.NUMERO_REAL;
+                }
+
+                // Literais String
+            } else if (ch == '"') {
+
+                avancar();
+
+                boolean fechado = false;
+
+                while (!fim() && atual() != '\n') {
+
+                    if (atual() == '"') {
+
+                        avancar();
+                        fechado = true;
+                        break;
+                    }
+
+                    // Permite caracteres escapados
+                    if (atual() == '\\') {
+
+                        avancar();
+
+                        if (fim() || atual() == '\n') {
                             break;
                         }
-
-                        ehReal = true;
                     }
 
-                    numero.append(texto.charAt(posicao));
-                    posicao++;
+                    avancar();
                 }
 
-                // Reconhecimento de identificadores malformados
-                if (posicao < tamanho &&
-                        (Character.isLetter(texto.charAt(posicao))
-                                || texto.charAt(posicao) == '_')) {
+                tipo = fechado
+                        ? TipoToken.LITERAL
+                        : TipoToken.ERRO;
 
-                    while (posicao < tamanho &&
-                            (Character.isLetterOrDigit(texto.charAt(posicao))
-                                    || texto.charAt(posicao) == '_')) {
-
-                        numero.append(texto.charAt(posicao));
-                        posicao++;
-                    }
-
-                    String mensagem = ehReal
-                            ? "Número malformado: "
-                            : "Identificador malformado: ";
-
-                    tokens.add(new Token(
-                            TipoToken.ERRO,
-                            mensagem + numero
-                    ));
-
-                } else {
-
-                    tokens.add(new Token(
-                            ehReal
-                                    ? TipoToken.NUMERO_REAL
-                                    : TipoToken.NUMERO_INTEIRO,
-                            numero.toString()
-                    ));
+                if (!fechado) {
+                    erro = "Literal nao fechado";
                 }
 
-                continue;
-            }
+                // Operadores relacionais compostos
+            } else if (comeca("==")
+                    || comeca("!=")
+                    || comeca("<=")
+                    || comeca(">=")) {
 
-            // Reconhecimento de identificadores e palavras reservadas
-            if (Character.isLetter(atual) || atual == '_') {
+                tipo = comeca("!=")
+                        ? TipoToken.OPERADOR_DIFERENTE
+                        : TipoToken.OPERADOR_RELACIONAL;
 
-                StringBuilder palavra = new StringBuilder();
+                avancar();
+                avancar();
 
-                while (posicao < tamanho &&
-                        (Character.isLetterOrDigit(texto.charAt(posicao))
-                                || texto.charAt(posicao) == '_')) {
+                // Operadores logicos
+            } else if (comeca("&&") || comeca("||")) {
 
-                    palavra.append(texto.charAt(posicao));
-                    posicao++;
+                tipo = TipoToken.OPERADOR_LOGICO;
+
+                avancar();
+                avancar();
+
+                // Operadores simples e delimitadores
+            } else {
+
+                tipo = switch (ch) {
+
+                    case '+', '-', '*', '/' ->
+                            TipoToken.OPERADOR_MATEMATICO;
+
+                    case '=' ->
+                            TipoToken.OPERADOR_ATRIBUICAO;
+
+                    case '<', '>' ->
+                            TipoToken.OPERADOR_RELACIONAL;
+
+                    case '!' ->
+                            TipoToken.OPERADOR_NEGACAO;
+
+                    case '(', ')', '{', '}', '[', ']', ',', ';' ->
+                            TipoToken.DELIMITADOR;
+
+                    default ->
+                            TipoToken.ERRO;
+                };
+
+                if (tipo == TipoToken.ERRO) {
+                    erro = "Caractere invalido";
                 }
 
-                String lexema = palavra.toString();
-
-                if (PALAVRAS_RESERVADAS.contains(lexema)) {
-
-                    tokens.add(new Token(
-                            TipoToken.PALAVRA_RESERVADA,
-                            lexema
-                    ));
-
-                } else {
-
-                    tokens.add(new Token(
-                            TipoToken.IDENTIFICADOR,
-                            lexema
-                    ));
-                }
-
-                continue;
+                avancar();
             }
 
-            // Reconhecimento de literais
-            if (atual == '"' || atual == '\'') {
-
-                char aspaInicial = atual;
-                StringBuilder conteudo = new StringBuilder();
-
-                posicao++;
-
-                while (posicao < tamanho &&
-                        texto.charAt(posicao) != aspaInicial) {
-
-                    conteudo.append(texto.charAt(posicao));
-                    posicao++;
-                }
-
-                if (posicao < tamanho &&
-                        texto.charAt(posicao) == aspaInicial) {
-
-                    tokens.add(new Token(
-                            TipoToken.LITERAL,
-                            aspaInicial + conteudo.toString() + aspaInicial
-                    ));
-
-                    posicao++;
-
-                } else {
-
-                    tokens.add(new Token(
-                            TipoToken.ERRO,
-                            "Literal não fechado"
-                    ));
-                }
-
-                continue;
-            }
-
-            // Operador diferente
-            if (atual == '<' &&
-                    posicao + 1 < tamanho &&
-                    texto.charAt(posicao + 1) == '>') {
-
-                tokens.add(new Token(
-                        TipoToken.OPERADOR_DIFERENTE,
-                        "<>"
-                ));
-
-                posicao += 2;
-                continue;
-            }
-
-            // Operador de negação
-            if (atual == '!') {
-
-                tokens.add(new Token(
-                        TipoToken.OPERADOR_NEGACAO,
-                        "!"
-                ));
-
-                posicao++;
-                continue;
-            }
-
-            // Operadores matemáticos
-            if (OPERADORES_SIMPLES.contains(atual)) {
-
-                tokens.add(new Token(
-                        TipoToken.OPERADOR_MATEMATICO,
-                        String.valueOf(atual)
-                ));
-
-                posicao++;
-                continue;
-            }
-
-            // Delimitadores
-            if (atual == '{' || atual == '}' ||
-                    atual == '(' || atual == ')' ||
-                    atual == ';') {
-
-                tokens.add(new Token(
-                        TipoToken.DELIMITADOR,
-                        String.valueOf(atual)
-                ));
-
-                posicao++;
-                continue;
-            }
-
-            // Caracteres não reconhecidos
-            tokens.add(new Token(
-                    TipoToken.ERRO,
-                    String.valueOf(atual)
-            ));
-
-            posicao++;
+            emitir(tipo, inicio, l, c, erro);
         }
 
-        // Fim da entrada
         tokens.add(new Token(
                 TipoToken.FIM_ARQUIVO,
-                "EOF"
+                "EOF",
+                linha,
+                coluna
         ));
 
         return tokens;

@@ -1,3 +1,5 @@
+package src;
+
 class Token {
     TipoToken tipo;
     String valor;

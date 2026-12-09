@@ -14,7 +14,8 @@ public class Main {
 
     private static List<Token> ultimosTokens = List.of();
 
-    private static void analisar(String codigo, boolean tabelas) {
+    private static void analisar(
+            String codigo, boolean tabelas) {
 
         ultimaEntrada = codigo;
 
@@ -59,7 +60,10 @@ public class Main {
 
         Tabelas.mostrar(
                 ultimosTokens,
-                Math.max(1, (int) ultimaEntrada.lines().count())
+                Math.max(
+                        1,
+                        (int) ultimaEntrada.lines().count()
+                )
         );
     }
 
@@ -67,17 +71,111 @@ public class Main {
 
         try {
 
-            analisar(
-                    Files.readString(Path.of(caminho)),
-                    true
+            String codigo = Files.readString(
+                    Path.of(caminho)
             );
 
+            analisar(codigo, true);
+
         } catch (IOException | InvalidPathException e) {
+
+            ultimaEntrada = "";
+            ultimosTokens = List.of();
 
             System.out.println(
                     "Erro ao ler arquivo: " + e.getMessage()
             );
         }
+    }
+
+    // NOVO: Geracao de Assembly
+    private static void gerarAssembly() {
+
+        if (ultimosTokens.isEmpty()) {
+
+            System.out.println(
+                    "Analise um codigo primeiro."
+            );
+
+            return;
+        }
+
+        if (ultimosTokens.stream()
+                .anyMatch(t -> t.tipo == TipoToken.ERRO)) {
+
+            System.out.println(
+                    "Geracao cancelada: existem erros lexicos."
+            );
+
+            return;
+        }
+
+        try {
+
+            GeradorAssembly gerador =
+                    new GeradorAssembly();
+
+            String assembly = gerador.gerar(ultimosTokens);
+
+            Path destino = Path.of("saida.s");
+
+            Files.writeString(destino, assembly);
+
+            System.out.println("\n===== ASSEMBLY GERADO =====");
+
+            System.out.println(assembly);
+
+            System.out.println("===========================");
+
+            System.out.println(
+                    "Arquivo salvo em: "
+                            + destino.toAbsolutePath()
+            );
+
+            System.out.println(
+                    "Para compilar: gcc saida.s -o programa"
+            );
+
+            System.out.println(
+                    "Para executar: ./programa"
+            );
+
+        } catch (IllegalArgumentException e) {
+
+            System.out.println(
+                    "ERRO DE COMPILACAO: " + e.getMessage()
+            );
+
+            System.out.println("Nenhum novo Assembly gerado.");
+
+        } catch (IOException e) {
+
+            System.out.println(
+                    "Erro ao salvar Assembly: " + e.getMessage()
+            );
+        }
+    }
+
+    private static void ajuda() {
+
+        System.out.println("""
+                
+                ==========================================
+                   CASCATA - COMPILADOR EXPERIMENTAL
+                ==========================================
+                
+                Digite codigo diretamente ou utilize:
+                
+                :bloco             Codigo com varias linhas
+                :fim               Finaliza um bloco
+                :arquivo caminho   Le um arquivo de codigo
+                :tabelas           Exibe as tres tabelas
+                :asm               Gera Assembly x86-64
+                :ajuda             Exibe os comandos
+                sair               Encerra o compilador
+                
+                ==========================================
+                """);
     }
 
     public static void main(String[] args) {
@@ -90,29 +188,39 @@ public class Main {
 
         try (Scanner scanner = new Scanner(System.in)) {
 
-            System.out.println("CASCATA - ANALISADOR LEXICO");
-
-            System.out.println(
-                    "Digite codigo, :bloco, :arquivo caminho, :tabelas ou sair."
-            );
+            ajuda();
 
             while (true) {
 
                 System.out.print("\nCascata > ");
 
-                if (!scanner.hasNextLine()) break;
+                if (!scanner.hasNextLine()) {
+                    break;
+                }
 
                 String entrada = scanner.nextLine();
 
                 String cmd = entrada.trim();
 
-                if (cmd.equalsIgnoreCase("sair")) break;
+                if (cmd.equalsIgnoreCase("sair")) {
+                    break;
+                }
 
-                if (cmd.isBlank()) continue;
+                if (cmd.isBlank()) {
+                    continue;
+                }
 
                 if (cmd.equals(":tabelas")) {
 
                     mostrarTabelas();
+
+                } else if (cmd.equals(":asm")) {
+
+                    gerarAssembly();
+
+                } else if (cmd.equals(":ajuda")) {
+
+                    ajuda();
 
                 } else if (cmd.startsWith(":arquivo ")) {
 
@@ -130,7 +238,9 @@ public class Main {
 
                         String l = scanner.nextLine();
 
-                        if (l.trim().equals(":fim")) break;
+                        if (l.trim().equals(":fim")) {
+                            break;
+                        }
 
                         bloco.append(l).append('\n');
                     }
